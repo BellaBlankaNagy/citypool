@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CityPool — Your city is already going your way</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-logo">⛨</span>
+    <span class="brand-name">CityPool</span>
+    <span class="brand-tag">Your city is already going your way.</span>
+  </div>
+  <ol class="stepper" id="stepper">
+    <li data-step="route"    class="active">1 · Your route</li>
+    <li data-step="matches">2 · Matches</li>
+    <li data-step="confirm">3 · Confirm</li>
+    <li data-step="dashboard">4 · Impact</li>
+  </ol>
+</header>
+
+<main>
+
+  <!-- STEP 1 · Route entry -->
+  <section id="screen-route" class="screen active">
+    <div class="card form-card">
+      <h1>Set your route once</h1>
+      <p class="lede">Home, destination and your usual time. Thirty seconds — CityPool finds the
+        neighbours already driving your way, every day.</p>
+
+      <form id="route-form">
+        <label for="home">Home</label>
+        <select id="home" required></select>
+
+        <label for="dest">Destination</label>
+        <select id="dest" required></select>
+
+        <div class="row">
+          <div>
+            <label for="arrive">Arrive by</label>
+            <input type="time" id="arrive" value="08:00" required>
+          </div>
+          <div>
+            <label>Days</label>
+            <div class="days" id="days">
+              <button type="button" class="day on">Mo</button>
+              <button type="button" class="day on">Tu</button>
+              <button type="button" class="day on">We</button>
+              <button type="button" class="day on">Th</button>
+              <button type="button" class="day on">Fr</button>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn primary big">Find my ride buddies</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- STEP 2 · Matches -->
+  <section id="screen-matches" class="screen">
+    <div class="split">
+      <div class="panel">
+        <h1>Neighbours going your way</h1>
+        <p class="lede" id="matches-summary"></p>
+        <ul id="match-list" class="match-list"></ul>
+        <button class="btn ghost" data-goto="route">← Change route</button>
+      </div>
+      <div id="map" class="map"></div>
+    </div>
+  </section>
+
+  <!-- STEP 3 · Confirm -->
+  <section id="screen-confirm" class="screen">
+    <div class="card confirm-card" id="confirm-card"></div>
+  </section>
+
+  <!-- STEP 4 · Dashboard -->
+  <section id="screen-dashboard" class="screen">
+    <div class="card dash-card">
+      <h1>Your impact</h1>
+      <p class="lede" id="dash-lede"></p>
+      <div class="stat-grid" id="stat-grid"></div>
+      <h2>CO₂ saved this semester (kg)</h2>
+      <div class="chart" id="chart"></div>
+      <p class="footnote">Emission factor: 180 g CO₂/km, average petrol passenger car
+        (EEA fleet average). Sharing a solo commute avoids one full car-trip per matched rider.</p>
+      <button class="btn ghost" data-goto="matches">← Back to matches</button>
+    </div>
+  </section>
+
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
