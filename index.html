@@ -29,8 +29,13 @@
   <!-- STEP 1 · Route entry -->
   <section id="screen-route" class="screen active">
     <div class="card form-card">
-      <h1>Set your route once</h1>
-      <p class="lede">Home, destination and your usual time. Thirty seconds — CityPool finds the
+      <div class="mode-toggle" id="mode-toggle">
+        <button type="button" class="mode on" data-mode="rider">🔍 I need a ride</button>
+        <button type="button" class="mode" data-mode="driver">🚗 I'm offering seats</button>
+      </div>
+
+      <h1 id="route-title">Set your route once</h1>
+      <p class="lede" id="route-lede">Home, destination and your usual time. Thirty seconds — CityPool finds the
         neighbours already driving your way, every day.</p>
 
       <form id="route-form">
@@ -57,7 +62,17 @@
           </div>
         </div>
 
-        <button type="submit" class="btn primary big">Find my ride buddies</button>
+        <div id="seats-field" hidden>
+          <label for="seats">Seats to offer</label>
+          <select id="seats">
+            <option value="1">1 seat</option>
+            <option value="2">2 seats</option>
+            <option value="3" selected>3 seats</option>
+            <option value="4">4 seats</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn primary big" id="route-submit">Find my ride buddies</button>
       </form>
     </div>
   </section>

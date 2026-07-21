@@ -78,13 +78,23 @@ function minutesOf(hhmm) {
   return h * 60 + m;
 }
 
-function findMatches(rider) {
-  return DRIVERS
-    .map(d => ({
-      driver: d,
-      overlap: overlapScore(rider.route, d.route),
-      timeDiff: Math.abs(minutesOf(d.arrives) - minutesOf(rider.arrive)),
-      sharedDays: d.days.filter(day => rider.days.includes(day)),
+/* Match `self` (the user's own trip) against the other side of the marketplace.
+ * Rider side matches against DRIVERS, driver side against RIDERS — the geometry
+ * and thresholds are identical, only the pool and the arrival-time field differ.
+ * Overlap is always the share of the *rider's* route the driver's route covers,
+ * so the number means the same thing in both directions. Every match exposes a
+ * uniform `person` (the counterpart) so the screens can render either side. */
+function findMatches(self) {
+  const driverSide = state.mode === 'driver';
+  const pool = driverSide ? RIDERS : DRIVERS;
+  return pool
+    .map(p => ({
+      person: p,
+      overlap: driverSide
+        ? overlapScore(p.route, self.route)
+        : overlapScore(self.route, p.route),
+      timeDiff: Math.abs(minutesOf(p.arrives || p.arrive) - minutesOf(self.arrive)),
+      sharedDays: p.days.filter(day => self.days.includes(day)),
     }))
     .filter(m => m.overlap >= 0.25 && m.timeDiff <= 25 && m.sharedDays.length > 0)
     .sort((a, b) => b.overlap - a.overlap)
@@ -94,7 +104,8 @@ function findMatches(rider) {
 // ---------- state ----------
 
 const state = {
-  rider: null,     // { homeId, destId, arrive, days, route, km }
+  mode: 'rider',   // 'rider' (find a driver) | 'driver' (offer seats)
+  self: null,      // the user's own trip: { homeId, destId, arrive, days, seats, route, km }
   matches: [],
   confirmed: null, // one of state.matches
 };
@@ -136,6 +147,33 @@ document.querySelectorAll('#days .day').forEach(btn => {
   btn.addEventListener('click', () => btn.classList.toggle('on'));
 });
 
+// Rider ↔ driver toggle: swaps the pool we match against and reveals the
+// seats field. The form itself is otherwise the same on both sides.
+const seatsField = document.getElementById('seats-field');
+const modeCopy = {
+  rider: { title: 'Set your route once',
+    lede: 'Home, destination and your usual time. Thirty seconds — CityPool finds the neighbours already driving your way, every day.',
+    submit: 'Find my ride buddies' },
+  driver: { title: 'Offer your empty seats',
+    lede: 'You are already making this drive. Share your route and CityPool finds the neighbours who would ride along — filling seats, not adding cars.',
+    submit: 'Find riders on my route' },
+};
+
+function applyMode(mode) {
+  state.mode = mode;
+  document.querySelectorAll('#mode-toggle .mode').forEach(b => {
+    b.classList.toggle('on', b.dataset.mode === mode);
+  });
+  seatsField.hidden = mode !== 'driver';
+  document.getElementById('route-title').textContent = modeCopy[mode].title;
+  document.getElementById('route-lede').textContent = modeCopy[mode].lede;
+  document.getElementById('route-submit').textContent = modeCopy[mode].submit;
+}
+
+document.querySelectorAll('#mode-toggle .mode').forEach(btn => {
+  btn.addEventListener('click', () => applyMode(btn.dataset.mode));
+});
+
 document.getElementById('route-form').addEventListener('submit', e => {
   e.preventDefault();
   const days = [...document.querySelectorAll('#days .day.on')].map(b => b.textContent);
@@ -144,15 +182,16 @@ document.getElementById('route-form').addEventListener('submit', e => {
     return;
   }
   const route = buildRoute(homeSel.value, destSel.value);
-  state.rider = {
+  state.self = {
     homeId: homeSel.value,
     destId: destSel.value,
     arrive: document.getElementById('arrive').value,
     days,
+    seats: state.mode === 'driver' ? Number(document.getElementById('seats').value) : null,
     route,
     km: routeLengthKm(route),
   };
-  state.matches = findMatches(state.rider);
+  state.matches = findMatches(state.self);
   renderMatches();
   show('matches');
 });
@@ -175,43 +214,57 @@ function renderMatches() {
   mapLayers.forEach(l => map.removeLayer(l));
   mapLayers = [];
 
-  const home = HOMES.find(h => h.id === state.rider.homeId);
-  const dest = DESTS.find(d => d.id === state.rider.destId);
+  const driverSide = state.mode === 'driver';
+  const home = HOMES.find(h => h.id === state.self.homeId);
+  const dest = DESTS.find(d => d.id === state.self.destId);
 
-  const riderLine = L.polyline(state.rider.route, { color: '#1f2933', weight: 5, opacity: 0.9 });
+  const selfLine = L.polyline(state.self.route, { color: '#1f2933', weight: 5, opacity: 0.9 });
   const homeMark = L.marker(home.point).bindPopup('Home — ' + home.name);
   const destMark = L.marker(dest.point).bindPopup(dest.name);
-  [riderLine, homeMark, destMark].forEach(l => { l.addTo(map); mapLayers.push(l); });
+  [selfLine, homeMark, destMark].forEach(l => { l.addTo(map); mapLayers.push(l); });
 
   state.matches.forEach(m => {
-    const line = L.polyline(m.driver.route, {
-      color: m.driver.color, weight: 4, opacity: 0.75, dashArray: '8 6',
-    }).bindPopup(`${m.driver.name} — ${Math.round(m.overlap * 100)}% overlap`);
+    const line = L.polyline(m.person.route, {
+      color: m.person.color, weight: 4, opacity: 0.75, dashArray: '8 6',
+    }).bindPopup(`${m.person.name} — ${Math.round(m.overlap * 100)}% overlap`);
     line.addTo(map);
     mapLayers.push(line);
   });
 
-  state.bounds = riderLine.getBounds();
+  state.bounds = selfLine.getBounds();
   map.fitBounds(state.bounds.pad(0.2));
 
-  document.getElementById('matches-summary').textContent =
-    state.matches.length > 0
-      ? `${state.matches.length} neighbours drive a route overlapping yours ` +
-        `(${state.rider.km.toFixed(1)} km, arrive by ${state.rider.arrive}). ` +
-        `Sorted by route overlap.`
+  const summary = document.getElementById('matches-summary');
+  if (state.matches.length === 0) {
+    summary.textContent = driverSide
+      ? 'No riders on this route and time yet — try a different arrival time or add commute days.'
       : 'No overlapping commutes found for this route and time — try a different arrival time.';
+  } else {
+    const n = state.matches.length;
+    summary.textContent = driverSide
+      ? `${n} neighbour${n > 1 ? 's' : ''} would ride along your route ` +
+        `(${state.self.km.toFixed(1)} km, arrive by ${state.self.arrive}, ${state.self.seats} seats free). ` +
+        `Sorted by route overlap.`
+      : `${n} neighbour${n > 1 ? 's' : ''} drive a route overlapping yours ` +
+        `(${state.self.km.toFixed(1)} km, arrive by ${state.self.arrive}). ` +
+        `Sorted by route overlap.`;
+  }
 
   const list = document.getElementById('match-list');
   list.innerHTML = '';
   state.matches.forEach((m, i) => {
+    const p = m.person;
+    const meta = driverSide
+      ? `Needs by ${p.arrive} · ${m.sharedDays.join(' ')} · ${p.ridesTaken} rides taken`
+      : `Arrives ${p.arrives} · ${m.sharedDays.join(' ')} · ${p.seats} seats`;
     const li = document.createElement('li');
     li.className = 'match-card';
     li.innerHTML = `
-      <span class="avatar" style="background:${m.driver.color}">${m.driver.initials}</span>
+      <span class="avatar" style="background:${p.color}">${p.initials}</span>
       <span class="match-info">
-        <strong>${m.driver.name}</strong>
-        <small>${m.driver.tagline}</small>
-        <small>Arrives ${m.driver.arrives} · ${m.sharedDays.join(' ')} · ${m.driver.seats} seats</small>
+        <strong>${p.name}</strong>
+        <small>${p.tagline}</small>
+        <small>${meta}</small>
       </span>
       <span class="overlap">
         <b>${Math.round(m.overlap * 100)}%</b>
@@ -226,31 +279,46 @@ function renderMatches() {
 // ---------- step 3 · confirm ----------
 
 function renderConfirm(m) {
-  const d = m.driver;
-  const sharedKm = state.rider.km * m.overlap;
+  const p = m.person;
+  const driverSide = state.mode === 'driver';
+  const sharedKm = state.self.km * m.overlap;
   const co2PerTripKg = sharedKm * CO2_G_PER_KM / 1000;
+
+  // The middle fact and the ride summary are the only parts that differ by side.
+  const midFact = driverSide
+    ? `<li><b>${p.ridesTaken}</b><small>rides taken</small></li>`
+    : `<li><b>${p.ridesShared}</b><small>rides shared</small></li>`;
+
+  const rideBox = driverSide
+    ? `<div class="ride-box">
+         <p><b>Tomorrow ${state.self.arrive}</b> — you're driving, ${state.self.seats} seat${state.self.seats > 1 ? 's' : ''} free</p>
+         <p class="muted">${p.name} joins near your route and rides to ${DESTS.find(x => x.id === p.dest).name}.
+            Recurring: ${m.sharedDays.join(', ')} — every week, one seat filled.</p>
+       </div>`
+    : `<div class="ride-box">
+         <p><b>Tomorrow ${p.departs}</b> — ${p.car}</p>
+         <p class="muted">Picks you up near your route start, arrives ${p.arrives}.
+            Recurring: ${m.sharedDays.join(', ')} — every week, no re-booking.</p>
+       </div>`;
+
   document.getElementById('confirm-card').innerHTML = `
     <button class="btn ghost back" data-back>← All matches</button>
     <div class="profile">
-      <span class="avatar big" style="background:${d.color}">${d.initials}</span>
+      <span class="avatar big" style="background:${p.color}">${p.initials}</span>
       <div>
-        <h1>${d.name}, ${d.age}</h1>
-        <p class="verified">✓ Verified — ${d.verified}</p>
-        <p class="muted">${d.tagline}</p>
+        <h1>${p.name}, ${p.age}</h1>
+        <p class="verified">✓ Verified — ${p.verified}</p>
+        <p class="muted">${p.tagline}</p>
       </div>
     </div>
     <ul class="facts">
       <li><b>${Math.round(m.overlap * 100)}%</b><small>route overlap</small></li>
-      <li><b>${d.ridesShared}</b><small>rides shared</small></li>
-      <li><b>${d.rating} ★</b><small>rider rating</small></li>
+      ${midFact}
+      <li><b>${p.rating} ★</b><small>rider rating</small></li>
       <li><b>${co2PerTripKg.toFixed(1)} kg</b><small>CO₂ saved / trip</small></li>
     </ul>
-    <div class="ride-box">
-      <p><b>Tomorrow ${d.departs}</b> — ${d.car}</p>
-      <p class="muted">Picks you up near your route start, arrives ${d.arrives}.
-         Recurring: ${m.sharedDays.join(', ')} — every week, no re-booking.</p>
-    </div>
-    <button class="btn primary big" data-confirm>Lock in this ride 🤝</button>`;
+    ${rideBox}
+    <button class="btn primary big" data-confirm>${driverSide ? 'Offer the seat 🤝' : 'Lock in this ride 🤝'}</button>`;
 
   document.querySelector('#confirm-card [data-back]')
     .addEventListener('click', () => show('matches'));
@@ -266,13 +334,14 @@ function renderConfirm(m) {
 
 function renderDashboard() {
   const m = state.confirmed;
-  const sharedKm = state.rider.km * m.overlap;
+  const sharedKm = state.self.km * m.overlap;
   // One shared commute day = one solo round trip avoided (the deck's "≈200/year").
-  const commuteDays = state.rider.days.length / 5 * COMMUTE_DAYS_PER_YEAR;
+  // Match against the days both sides actually share, not the driver's whole week.
+  const commuteDays = m.sharedDays.length / 5 * COMMUTE_DAYS_PER_YEAR;
   const co2YearKg = sharedKm * 2 * commuteDays * CO2_G_PER_KM / 1000;
 
   document.getElementById('dash-lede').textContent =
-    `You and ${m.driver.name} are one matched pair — ` +
+    `You and ${m.person.name} are one matched pair — ` +
     `about ${Math.round(commuteDays)} solo car trips avoided per year. ` +
     `One pair at a time, no miracles.`;
 

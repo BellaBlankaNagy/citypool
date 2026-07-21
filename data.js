@@ -118,6 +118,53 @@ const DRIVERS = [
   },
 ];
 
+/* Seeded riders looking for a lift — the other half of the marketplace, used by
+ * the driver side. Same corridor construction as the drivers, so a driver on the
+ * east spine naturally finds the neighbours who board along it. `arrive` is the
+ * time they need to be at their destination (mirrors the rider form field). */
+const RIDERS = [
+  {
+    id: 'anna', name: 'Anna T.', age: 26, initials: 'AT', color: '#2C5F2D',
+    tagline: 'UX designer, commutes to campus',
+    verified: 'BME campus e-mail', ridesTaken: 54, rating: 4.9,
+    home: 'rakosmente', dest: 'bme', arrive: '08:00',
+    route: buildRoute('rakosmente', 'bme'),
+    days: ['Mo', 'Tu', 'We', 'Th', 'Fr'],
+  },
+  {
+    id: 'bence', name: 'Bence H.', age: 22, initials: 'BH', color: '#50808E',
+    tagline: 'BSc student, Faculty of Informatics',
+    verified: 'ELTE campus e-mail', ridesTaken: 31, rating: 4.8,
+    home: 'rakosmente', dest: 'elte', arrive: '08:05',
+    route: buildRoute('rakosmente', 'elte'),
+    days: ['Mo', 'Tu', 'We', 'Th', 'Fr'],
+  },
+  {
+    id: 'zsofi', name: 'Zsófi K.', age: 24, initials: 'ZK', color: '#B85042',
+    tagline: 'Research assistant, weekday commuter',
+    verified: 'Workplace e-mail', ridesTaken: 47, rating: 4.7,
+    home: 'csepel', dest: 'bme', arrive: '08:00',
+    route: buildRoute('csepel', 'bme'),
+    days: ['Mo', 'We', 'Fr'],
+  },
+  {
+    id: 'nora', name: 'Nóra P.', age: 29, initials: 'NP', color: '#6D2E46',
+    tagline: 'Analyst, Corvinus area',
+    verified: 'Workplace e-mail', ridesTaken: 38, rating: 4.9,
+    home: 'ujpalota', dest: 'corvinus', arrive: '08:10',
+    route: buildRoute('ujpalota', 'corvinus'),
+    days: ['Tu', 'We', 'Th'],
+  },
+  {
+    id: 'mate', name: 'Máté L.', age: 33, initials: 'ML', color: '#1C7293',
+    tagline: 'Developer, Infopark office',
+    verified: 'Workplace e-mail', ridesTaken: 59, rating: 4.6,
+    home: 'kispest', dest: 'infopark', arrive: '07:55',
+    route: buildRoute('kispest', 'infopark'),
+    days: ['Mo', 'Tu', 'We', 'Th', 'Fr'],
+  },
+];
+
 // Seeded weekly CO₂ savings (kg) for the dashboard chart — one semester so far.
 const WEEKLY_CO2 = [3.2, 6.1, 5.8, 7.4, 6.9, 8.2, 7.7, 9.0, 8.6, 9.4];
 
