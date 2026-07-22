@@ -72,6 +72,14 @@
           </select>
         </div>
 
+        <label id="amenities-label">Ride features you need (optional)</label>
+        <div class="amenities-filter" id="amenities-filter"></div>
+
+        <label class="check-row">
+          <input type="checkbox" id="flexible">
+          🕒 Flexible hours (all day) — match any arrival time
+        </label>
+
         <button type="submit" class="btn primary big" id="route-submit">Find my ride buddies</button>
       </form>
     </div>
@@ -101,6 +109,7 @@
       <h1>Your impact</h1>
       <p class="lede" id="dash-lede"></p>
       <div class="stat-grid" id="stat-grid"></div>
+      <div class="rate-driver" id="rate-driver"></div>
       <h2>CO₂ saved this semester (kg)</h2>
       <div class="chart" id="chart"></div>
       <p class="footnote">Emission factor: 180 g CO₂/km, average petrol passenger car

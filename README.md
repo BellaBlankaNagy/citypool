@@ -43,12 +43,23 @@ Flip to the **driver side** with the same route and you offer 3 seats to the
 riders going your way — Anna 100%, Bence 100%, Zsófi 39%, Nóra 34% — pick one and
 offer the seat to reach the same dashboard from the driver's perspective.
 
+### Extra options on the route form
+
+- **More pickup points & destinations** — seven home neighbourhoods and six
+  destinations to choose from.
+- **Ride features** — filter matches by 🧳 luggage space, ♿ step-free, or
+  🐾 pet-friendly; each match card and profile shows the features it offers.
+- **Flexible hours (all day)** — tick it to drop the ±25 min arrival window and
+  match ride buddies at any time.
+- **Rate the driver** — after locking in, give your ride buddy 1–5 stars on the
+  impact screen (saved in `localStorage`).
+
 ## What's real vs. mock (slide 7, honestly)
 
 **Real:** the route form and rider/driver toggle, the map UI, the overlap-score
 matching (computed live, client-side: share of the rider's route within 500 m of
-the driver's route, plus arrival-time and shared-day filters), and the CO₂ math
-(180 g CO₂/km, EEA average petrol car).
+the driver's route, plus arrival-time, shared-day and ride-feature filters), and
+the CO₂ math (180 g CO₂/km, EEA average petrol car).
 
 **Mock:** the five driver personas and the five rider personas, their
 routes/ride history, and the weekly savings chart are seeded data in `data.js`.

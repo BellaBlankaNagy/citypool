@@ -71,6 +71,23 @@ function overlapScore(riderRoute, driverRoute) {
   return near / pts.length;
 }
 
+// ---------- amenities ----------
+
+/* Ride features a driver offers / a rider cares about (the "extra comments"
+ * idea from the board: suitcases, accessibility, pets). */
+const AMENITIES = {
+  luggage:    { icon: '🧳', label: 'Luggage space' },
+  accessible: { icon: '♿', label: 'Step-free' },
+  pet:        { icon: '🐾', label: 'Pet-friendly' },
+};
+
+function amenityTags(list) {
+  return (list || [])
+    .filter(a => AMENITIES[a])
+    .map(a => `<span class="amenity" title="${AMENITIES[a].label}">${AMENITIES[a].icon} ${AMENITIES[a].label}</span>`)
+    .join('');
+}
+
 // ---------- matching ----------
 
 function minutesOf(hhmm) {
@@ -96,7 +113,13 @@ function findMatches(self) {
       timeDiff: Math.abs(minutesOf(p.arrives || p.arrive) - minutesOf(self.arrive)),
       sharedDays: p.days.filter(day => self.days.includes(day)),
     }))
-    .filter(m => m.overlap >= 0.25 && m.timeDiff <= 25 && m.sharedDays.length > 0)
+    .filter(m =>
+      m.overlap >= 0.25 &&
+      // "All day" flexible timing skips the ±25 min arrival window.
+      (self.flexible || m.timeDiff <= 25) &&
+      m.sharedDays.length > 0 &&
+      // Every requested ride feature must be present on the match.
+      (self.needs || []).every(a => (m.person.amenities || []).includes(a)))
     .sort((a, b) => b.overlap - a.overlap)
     .slice(0, 4);
 }
@@ -105,10 +128,19 @@ function findMatches(self) {
 
 const state = {
   mode: 'rider',   // 'rider' (find a driver) | 'driver' (offer seats)
-  self: null,      // the user's own trip: { homeId, destId, arrive, days, seats, route, km }
+  self: null,      // the user's own trip: { homeId, destId, arrive, days, seats, needs, flexible, route, km }
   matches: [],
   confirmed: null, // one of state.matches
+  ratings: loadRatings(), // { [personId]: stars } — the "rate the driver" store
 };
+
+function loadRatings() {
+  try { return JSON.parse(localStorage.getItem('citypool-ratings')) || {}; }
+  catch (e) { return {}; }
+}
+function saveRatings() {
+  try { localStorage.setItem('citypool-ratings', JSON.stringify(state.ratings)); } catch (e) { /* ok without persistence */ }
+}
 
 // ---------- navigation ----------
 
@@ -153,10 +185,10 @@ const seatsField = document.getElementById('seats-field');
 const modeCopy = {
   rider: { title: 'Set your route once',
     lede: 'Home, destination and your usual time. Thirty seconds — CityPool finds the neighbours already driving your way, every day.',
-    submit: 'Find my ride buddies' },
+    submit: 'Find my ride buddies', amenities: 'Ride features you need (optional)' },
   driver: { title: 'Offer your empty seats',
     lede: 'You are already making this drive. Share your route and CityPool finds the neighbours who would ride along — filling seats, not adding cars.',
-    submit: 'Find riders on my route' },
+    submit: 'Find riders on my route', amenities: 'Ride features you offer (optional)' },
 };
 
 function applyMode(mode) {
@@ -168,10 +200,19 @@ function applyMode(mode) {
   document.getElementById('route-title').textContent = modeCopy[mode].title;
   document.getElementById('route-lede').textContent = modeCopy[mode].lede;
   document.getElementById('route-submit').textContent = modeCopy[mode].submit;
+  document.getElementById('amenities-label').textContent = modeCopy[mode].amenities;
 }
 
 document.querySelectorAll('#mode-toggle .mode').forEach(btn => {
   btn.addEventListener('click', () => applyMode(btn.dataset.mode));
+});
+
+// Populate the amenity filter chips from the AMENITIES table, and toggle on click.
+document.getElementById('amenities-filter').innerHTML = Object.entries(AMENITIES)
+  .map(([id, a]) => `<button type="button" class="amenity-chip" data-amenity="${id}">${a.icon} ${a.label}</button>`)
+  .join('');
+document.querySelectorAll('#amenities-filter .amenity-chip').forEach(btn => {
+  btn.addEventListener('click', () => btn.classList.toggle('on'));
 });
 
 document.getElementById('route-form').addEventListener('submit', e => {
@@ -188,6 +229,8 @@ document.getElementById('route-form').addEventListener('submit', e => {
     arrive: document.getElementById('arrive').value,
     days,
     seats: state.mode === 'driver' ? Number(document.getElementById('seats').value) : null,
+    needs: [...document.querySelectorAll('#amenities-filter .amenity-chip.on')].map(b => b.dataset.amenity),
+    flexible: document.getElementById('flexible').checked,
     route,
     km: routeLengthKm(route),
   };
@@ -241,12 +284,16 @@ function renderMatches() {
       : 'No overlapping commutes found for this route and time — try a different arrival time.';
   } else {
     const n = state.matches.length;
+    const time = state.self.flexible ? 'any time (flexible)' : `arrive by ${state.self.arrive}`;
+    const needsNote = state.self.needs.length
+      ? ` · ${state.self.needs.map(a => AMENITIES[a].icon).join(' ')}`
+      : '';
     summary.textContent = driverSide
       ? `${n} neighbour${n > 1 ? 's' : ''} would ride along your route ` +
-        `(${state.self.km.toFixed(1)} km, arrive by ${state.self.arrive}, ${state.self.seats} seats free). ` +
+        `(${state.self.km.toFixed(1)} km, ${time}, ${state.self.seats} seats free${needsNote}). ` +
         `Sorted by route overlap.`
       : `${n} neighbour${n > 1 ? 's' : ''} drive a route overlapping yours ` +
-        `(${state.self.km.toFixed(1)} km, arrive by ${state.self.arrive}). ` +
+        `(${state.self.km.toFixed(1)} km, ${time}${needsNote}). ` +
         `Sorted by route overlap.`;
   }
 
@@ -259,12 +306,14 @@ function renderMatches() {
       : `Arrives ${p.arrives} · ${m.sharedDays.join(' ')} · ${p.seats} seats`;
     const li = document.createElement('li');
     li.className = 'match-card';
+    const tags = amenityTags(p.amenities);
     li.innerHTML = `
       <span class="avatar" style="background:${p.color}">${p.initials}</span>
       <span class="match-info">
         <strong>${p.name}</strong>
         <small>${p.tagline}</small>
         <small>${meta}</small>
+        ${tags ? `<span class="amenities">${tags}</span>` : ''}
       </span>
       <span class="overlap">
         <b>${Math.round(m.overlap * 100)}%</b>
@@ -309,6 +358,7 @@ function renderConfirm(m) {
         <h1>${p.name}, ${p.age}</h1>
         <p class="verified">✓ Verified — ${p.verified}</p>
         <p class="muted">${p.tagline}</p>
+        ${amenityTags(p.amenities) ? `<p class="amenities">${amenityTags(p.amenities)}</p>` : ''}
       </div>
     </div>
     <ul class="facts">
@@ -363,4 +413,28 @@ function renderDashboard() {
         <small>W${i + 1}</small>
       </div>`)
     .join('');
+
+  renderRating(m.person);
+}
+
+/* Rate the driver: five clickable stars, persisted per person in localStorage.
+ * On the driver side `person` is the rider — rate the ride buddy either way. */
+function renderRating(person) {
+  const box = document.getElementById('rate-driver');
+  const current = state.ratings[person.id] || 0;
+  const stars = Array.from({ length: 5 }, (_, i) =>
+    `<button type="button" class="star${i < current ? ' on' : ''}" data-star="${i + 1}" aria-label="${i + 1} star${i ? 's' : ''}">★</button>`).join('');
+  box.innerHTML = `
+    <p class="rate-title">Rate your ride with ${person.name}</p>
+    <div class="stars" id="stars">${stars}</div>
+    <p class="rate-note" id="rate-note">${current ? `You rated ${person.name} ${current}★ — thanks for the feedback!` : 'Tap a star to rate this ride buddy.'}</p>`;
+
+  box.querySelectorAll('.star').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const n = Number(btn.dataset.star);
+      state.ratings[person.id] = n;
+      saveRatings();
+      renderRating(person);
+    });
+  });
 }
