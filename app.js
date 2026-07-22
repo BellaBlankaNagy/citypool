@@ -187,8 +187,8 @@ const modeCopy = {
     lede: 'Home, destination and your usual time. Thirty seconds — CityPool finds the neighbours already driving your way, every day.',
     submit: 'Find my ride buddies', amenities: 'Ride features you need (optional)' },
   driver: { title: 'Offer your empty seats',
-    lede: 'You are already making this drive. Share your route and CityPool finds the neighbours who would ride along — filling seats, not adding cars.',
-    submit: 'Find riders on my route', amenities: 'Ride features you offer (optional)' },
+    lede: 'You are already making this drive. Share your route and review the neighbours who have applied to ride along — you accept or decline each one, filling seats without adding cars.',
+    submit: 'See who applied', amenities: 'Ride features you offer (optional)' },
 };
 
 function applyMode(mode) {
@@ -258,6 +258,8 @@ function renderMatches() {
   mapLayers = [];
 
   const driverSide = state.mode === 'driver';
+  document.getElementById('matches-title').textContent =
+    driverSide ? 'Passengers who applied' : 'Neighbours going your way';
   const home = HOMES.find(h => h.id === state.self.homeId);
   const dest = DESTS.find(d => d.id === state.self.destId);
 
@@ -280,7 +282,7 @@ function renderMatches() {
   const summary = document.getElementById('matches-summary');
   if (state.matches.length === 0) {
     summary.textContent = driverSide
-      ? 'No riders on this route and time yet — try a different arrival time or add commute days.'
+      ? 'No applications yet for this route and time — check back, or widen your days and arrival time.'
       : 'No overlapping commutes found for this route and time — try a different arrival time.';
   } else {
     const n = state.matches.length;
@@ -289,9 +291,9 @@ function renderMatches() {
       ? ` · ${state.self.needs.map(a => AMENITIES[a].icon).join(' ')}`
       : '';
     summary.textContent = driverSide
-      ? `${n} neighbour${n > 1 ? 's' : ''} would ride along your route ` +
+      ? `${n} neighbour${n > 1 ? 's' : ''} applied to ride with you ` +
         `(${state.self.km.toFixed(1)} km, ${time}, ${state.self.seats} seats free${needsNote}). ` +
-        `Sorted by route overlap.`
+        `Accept or decline each — sorted by route overlap.`
       : `${n} neighbour${n > 1 ? 's' : ''} drive a route overlapping yours ` +
         `(${state.self.km.toFixed(1)} km, ${time}${needsNote}). ` +
         `Sorted by route overlap.`;
@@ -310,7 +312,7 @@ function renderMatches() {
     li.innerHTML = `
       <span class="avatar" style="background:${p.color}">${p.initials}</span>
       <span class="match-info">
-        <strong>${p.name}</strong>
+        <strong>${p.name}${driverSide ? ' <span class="applied-badge">applied</span>' : ''}</strong>
         <small>${p.tagline}</small>
         <small>${meta}</small>
         ${tags ? `<span class="amenities">${tags}</span>` : ''}
@@ -340,9 +342,10 @@ function renderConfirm(m) {
 
   const rideBox = driverSide
     ? `<div class="ride-box">
-         <p><b>Tomorrow ${state.self.arrive}</b> — you're driving, ${state.self.seats} seat${state.self.seats > 1 ? 's' : ''} free</p>
-         <p class="muted">${p.name} joins near your route and rides to ${DESTS.find(x => x.id === p.dest).name}.
-            Recurring: ${m.sharedDays.join(', ')} — every week, one seat filled.</p>
+         <p><b>${p.name} applied to join your ride</b></p>
+         <p class="muted">Tomorrow ${state.self.arrive}, you're driving with ${state.self.seats} seat${state.self.seats > 1 ? 's' : ''} free.
+            They'd board near your route and ride to ${DESTS.find(x => x.id === p.dest).name}.
+            Recurring: ${m.sharedDays.join(', ')} — every week once you accept.</p>
        </div>`
     : `<div class="ride-box">
          <p><b>Tomorrow ${p.departs}</b> — ${p.car}</p>
@@ -350,8 +353,16 @@ function renderConfirm(m) {
             Recurring: ${m.sharedDays.join(', ')} — every week, no re-booking.</p>
        </div>`;
 
+  // Driver reviews an application → accept or decline. Rider requests the ride.
+  const actions = driverSide
+    ? `<div class="confirm-actions">
+         <button class="btn ghost decline" data-decline>✕ Decline</button>
+         <button class="btn primary accept" data-confirm>Accept application ✓</button>
+       </div>`
+    : `<button class="btn primary big" data-confirm>Lock in this ride 🤝</button>`;
+
   document.getElementById('confirm-card').innerHTML = `
-    <button class="btn ghost back" data-back>← All matches</button>
+    <button class="btn ghost back" data-back>← ${driverSide ? 'All requests' : 'All matches'}</button>
     <div class="profile">
       <span class="avatar big" style="background:${p.color}">${p.initials}</span>
       <div>
@@ -364,11 +375,11 @@ function renderConfirm(m) {
     <ul class="facts">
       <li><b>${Math.round(m.overlap * 100)}%</b><small>route overlap</small></li>
       ${midFact}
-      <li><b>${p.rating} ★</b><small>rider rating</small></li>
+      <li><b>${p.rating} ★</b><small>${driverSide ? 'passenger rating' : 'rider rating'}</small></li>
       <li><b>${co2PerTripKg.toFixed(1)} kg</b><small>CO₂ saved / trip</small></li>
     </ul>
     ${rideBox}
-    <button class="btn primary big" data-confirm>${driverSide ? 'Offer the seat 🤝' : 'Lock in this ride 🤝'}</button>`;
+    ${actions}`;
 
   document.querySelector('#confirm-card [data-back]')
     .addEventListener('click', () => show('matches'));
@@ -378,6 +389,13 @@ function renderConfirm(m) {
       renderDashboard();
       show('dashboard');
     });
+  const declineBtn = document.querySelector('#confirm-card [data-decline]');
+  if (declineBtn) declineBtn.addEventListener('click', () => {
+    // Declining removes the applicant from the list and returns to the queue.
+    state.matches = state.matches.filter(x => x !== m);
+    renderMatches();
+    show('matches');
+  });
 }
 
 // ---------- step 4 · dashboard ----------
@@ -391,7 +409,9 @@ function renderDashboard() {
   const co2YearKg = sharedKm * 2 * commuteDays * CO2_G_PER_KM / 1000;
 
   document.getElementById('dash-lede').textContent =
-    `You and ${m.person.name} are one matched pair — ` +
+    (state.mode === 'driver'
+      ? `You accepted ${m.person.name}'s ride request — you're one matched pair, `
+      : `You and ${m.person.name} are one matched pair — `) +
     `about ${Math.round(commuteDays)} solo car trips avoided per year. ` +
     `One pair at a time, no miracles.`;
 
