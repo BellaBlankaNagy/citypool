@@ -162,7 +162,7 @@ select, input[type="time"] {
 
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 
-.days { display: flex; gap: 6px; }
+.days { display: flex; flex-wrap: wrap; gap: 6px; }
 .day {
   padding: 9px 0;
   width: 44px;

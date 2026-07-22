@@ -129,7 +129,7 @@ const DRIVERS = [
     amenities: ['luggage', 'accessible', 'pet'],
     departs: '06:50', arrives: '07:25', car: 'Ford Focus · black',
     route: buildRoute('csepel', 'infopark'),
-    days: ['Mo', 'Tu', 'We', 'Th', 'Fr'],
+    days: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'], // nurse — works weekends too
   },
 ];
 
@@ -181,7 +181,7 @@ const RIDERS = [
     amenities: ['luggage', 'pet'],
     home: 'kispest', dest: 'infopark', arrive: '07:55',
     route: buildRoute('kispest', 'infopark'),
-    days: ['Mo', 'Tu', 'We', 'Th', 'Fr'],
+    days: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'], // weekend shifts too
   },
 ];
 
